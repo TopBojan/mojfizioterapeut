@@ -356,8 +356,13 @@ function mf_calendly_booked(WP_REST_Request $request)
         mf_calendly_pull_event(get_current_user_id(), esc_url_raw($event_uri));
     }
 
+    ob_start();
+    get_template_part('template-parts/guide/appointments');
+    $html = ob_get_clean();
+
     return new WP_REST_Response(array(
         'ok' => true,
         'credits' => $credits,
+        'html' => $html,
     ), 200);
 }

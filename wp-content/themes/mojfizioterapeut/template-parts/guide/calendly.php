@@ -17,7 +17,7 @@ if ($embed && $user && $user->user_email) {
     <h2 class="heading h4">Zakaži termin</h2>
     <p>U ovom periodu imate <?php echo (int) MF_CALENDLY_CREDITS; ?> termina. Preostalo: <strong id="guide-calendly-remaining"><?php echo (int) $credits; ?></strong>.</p>
 
-    <?php get_template_part('template-parts/guide/appointments'); ?>
+    <div id="guide-appointments-wrap"><?php get_template_part('template-parts/guide/appointments'); ?></div>
 
     <?php if (mf_user_has_membership() && $credits < 1) : ?>
         <p>Iskoristili ste sva tri termina. Novi termini se otvaraju kada se pretplata obnovi.</p>
@@ -48,6 +48,12 @@ if ($embed && $user && $user->user_email) {
 
                     if (remaining && typeof data.credits === "number") {
                         remaining.textContent = String(data.credits);
+                    }
+
+                    var list = document.getElementById("guide-appointments-wrap");
+
+                    if (list && typeof data.html === "string") {
+                        list.innerHTML = data.html;
                     }
                 });
             });
