@@ -95,6 +95,33 @@ body.locked {
     padding: 32px;
 }
 
+.guide-appointments {
+    margin: 24px 0;
+}
+
+.guide-appointments-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+        align-items: center;
+        background: #fff;
+        border-radius: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin-bottom: 8px;
+        padding: 12px 16px;
+    }
+}
+
+.guide-appointments-links {
+    display: flex;
+    gap: 16px;
+    margin-left: auto;
+}
+
 .calendly-inline-widget {
     height: 700px;
     min-width: 280px;

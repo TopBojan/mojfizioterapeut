@@ -68,6 +68,72 @@ function mf_calendly_record_booking($user_id, $event_uri)
     return mf_calendly_credits($user_id);
 }
 
+function mf_calendly_appointments($user_id = 0, $upcoming_only = true)
+{
+    $user_id = $user_id ? (int) $user_id : get_current_user_id();
+    $items = $user_id ? get_user_meta($user_id, 'mf_calendly_appointments', true) : array();
+    $items = is_array($items) ? $items : array();
+
+    if ($upcoming_only) {
+        $now = time();
+        $items = array_filter($items, function ($item) use ($now) {
+            return !empty($item['end']) && (int) $item['end'] >= $now;
+        });
+    }
+
+    uasort($items, function ($a, $b) {
+        return (int) $a['start'] <=> (int) $b['start'];
+    });
+
+    return $items;
+}
+
+function mf_calendly_save_appointment($user_id, $event_uri, $scheduled_event, $invitee)
+{
+    $start = strtotime((string) ($scheduled_event['start_time'] ?? ''));
+    $end = strtotime((string) ($scheduled_event['end_time'] ?? ''));
+
+    if (!$start) {
+        return;
+    }
+
+    $items = get_user_meta($user_id, 'mf_calendly_appointments', true);
+    $items = is_array($items) ? $items : array();
+
+    $items[$event_uri] = array(
+        'name'           => sanitize_text_field($scheduled_event['name'] ?? ''),
+        'start'          => $start,
+        'end'            => $end ? $end : $start + HOUR_IN_SECONDS,
+        'cancel_url'     => esc_url_raw($invitee['cancel_url'] ?? ''),
+        'reschedule_url' => esc_url_raw($invitee['reschedule_url'] ?? ''),
+    );
+
+    update_user_meta($user_id, 'mf_calendly_appointments', $items);
+}
+
+function mf_calendly_cancel_booking($user_id, $event_uri)
+{
+    $user_id = (int) $user_id;
+
+    $items = get_user_meta($user_id, 'mf_calendly_appointments', true);
+
+    if (is_array($items) && isset($items[$event_uri])) {
+        unset($items[$event_uri]);
+        update_user_meta($user_id, 'mf_calendly_appointments', $items);
+    }
+
+    $seen = get_user_meta($user_id, 'mf_calendly_event_uris', true);
+    $seen = is_array($seen) ? $seen : array();
+    $index = array_search($event_uri, $seen, true);
+
+    // Give the credit back only once, and only for a booking we counted.
+    if ($index !== false) {
+        unset($seen[$index]);
+        update_user_meta($user_id, 'mf_calendly_event_uris', array_values($seen));
+        update_user_meta($user_id, 'mf_calendly_credits', min(MF_CALENDLY_CREDITS, mf_calendly_credits($user_id) + 1));
+    }
+}
+
 function mf_calendly_register_webhook()
 {
     register_rest_route('mf/v1', '/calendly', array(
@@ -119,23 +185,31 @@ function mf_calendly_webhook(WP_REST_Request $request)
     }
 
     $data = json_decode($body, true);
+    $event = is_array($data) ? ($data['event'] ?? '') : '';
 
-    if (!is_array($data) || ($data['event'] ?? '') !== 'invitee.created') {
+    if (!in_array($event, array('invitee.created', 'invitee.canceled'), true)) {
         return new WP_REST_Response(array('ok' => true, 'ignored' => true), 200);
     }
 
-    $email = sanitize_email($data['payload']['email'] ?? '');
-    $event_uri = $data['payload']['scheduled_event']['uri'] ?? ($data['payload']['uri'] ?? '');
+    $payload = $data['payload'] ?? array();
+    $email = sanitize_email($payload['email'] ?? '');
+    $event_uri = $payload['scheduled_event']['uri'] ?? ($payload['uri'] ?? '');
     $user = $email ? get_user_by('email', $email) : false;
 
     if (!$user || !$event_uri || !mf_user_has_membership($user->ID)) {
         return new WP_REST_Response(array('ok' => true, 'matched' => false), 200);
     }
 
-    return new WP_REST_Response(array(
-        'ok' => true,
-        'credits' => mf_calendly_record_booking($user->ID, $event_uri),
-    ), 200);
+    if ($event === 'invitee.canceled') {
+        mf_calendly_cancel_booking($user->ID, $event_uri);
+
+        return new WP_REST_Response(array('ok' => true, 'credits' => mf_calendly_credits($user->ID)), 200);
+    }
+
+    $credits = mf_calendly_record_booking($user->ID, $event_uri);
+    mf_calendly_save_appointment($user->ID, $event_uri, $payload['scheduled_event'] ?? array(), $payload);
+
+    return new WP_REST_Response(array('ok' => true, 'credits' => $credits), 200);
 }
 
 function mf_calendly_booked(WP_REST_Request $request)

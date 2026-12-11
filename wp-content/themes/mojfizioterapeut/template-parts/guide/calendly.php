@@ -16,6 +16,8 @@ if ($embed && $user && $user->user_email) {
     <h2 class="heading h4">Zakaži termin</h2>
     <p>U ovom periodu imate <?php echo (int) MF_CALENDLY_CREDITS; ?> termina. Preostalo: <strong id="guide-calendly-remaining"><?php echo (int) $credits; ?></strong>.</p>
 
+    <?php get_template_part('template-parts/guide/appointments'); ?>
+
     <?php if (mf_user_has_membership() && $credits < 1) : ?>
         <p>Iskoristili ste sva tri termina. Novi termini se otvaraju kada se pretplata obnovi.</p>
     <?php elseif ($embed) : ?>

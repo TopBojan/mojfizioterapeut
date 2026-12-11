@@ -20,5 +20,6 @@ $booking_url = mf_booking_page_url();
             <p><a class="button-primary" href="<?php echo esc_url($booking_url); ?>">Zakaži termin</a></p>
         <?php endif; ?>
         <p class="guide-account-note">LIVE pretplata uključuje još <?php echo (int) mf_calendly_credits(); ?> od <?php echo (int) MF_CALENDLY_CREDITS; ?> termina.</p>
+        <?php get_template_part('template-parts/guide/appointments'); ?>
     <?php endif; ?>
 </div>
