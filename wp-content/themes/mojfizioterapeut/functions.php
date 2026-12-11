@@ -220,6 +220,7 @@ require get_template_directory() . '/inc/guide/download.php';
 require get_template_directory() . '/inc/guide/email.php';
 require get_template_directory() . '/inc/guide/account.php';
 require get_template_directory() . '/inc/guide/calendly.php';
+require get_template_directory() . '/inc/guide/calendly-backfill.php';
 require get_template_directory() . '/inc/woocommerce.php';
 require get_template_directory() . '/inc/pmpro-locale.php';
 require get_template_directory() . '/inc/pmpro-account.php';
