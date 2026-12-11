@@ -33,27 +33,26 @@ function mf_guide_send_access_email($order_id)
     $page_url = mf_guide_page_url();
     $account_url = wc_get_page_permalink('myaccount');
     $name = $order->get_billing_first_name();
-    $pdf_path = mf_guide_pdf_path();
+    $has_pdf = (bool) mf_guide_pdf_path();
 
     $message = '<p>Zdravo' . ($name ? ' ' . esc_html($name) : '') . ',</p>';
-    $message .= '<p>Hvala na kupovini. PDF vodič je sada na vašem profilu i možete ga preuzeti kad god poželite.</p>';
-
-    if ($account_url) {
-        $message .= '<p><a href="' . esc_url($account_url) . '">Otvorite profil</a></p>';
-    }
+    $message .= '<p>Hvala na kupovini! Vaš PDF vodič i video vežbe dostupni su nakon prijave na vaš nalog.</p>';
 
     if ($page_url) {
-        $message .= '<p>Video vežbe i PDF vodič su na posebnoj stranici, dostupnoj sa naloga kojim ste kupili vodič:</p>';
-        $message .= '<p><a href="' . esc_url($page_url) . '">' . esc_html($page_url) . '</a></p>';
+        $message .= '<p><a href="' . esc_url($page_url) . '"><strong>Preuzmite PDF vodič i pogledajte video vežbe</strong></a></p>';
     }
 
-    if (!$pdf_path) {
+    if ($account_url) {
+        $message .= '<p>Ili otvorite svoj <a href="' . esc_url($account_url) . '">profil</a> i izaberite „Moj vodič“.</p>';
+    }
+
+    if (!$has_pdf) {
         $message .= '<p>PDF fajl će se pojaviti na profilu čim bude postavljen.</p>';
     }
 
     $headers = array('Content-Type: text/html; charset=UTF-8');
-    $attachments = $pdf_path ? array($pdf_path) : array();
-    $sent = wp_mail($email, 'Vaš PDF vodič', $message, $headers, $attachments);
+    // The PDF is large; never attach it (it exhausts PHP memory), link to the guide page instead.
+    $sent = wp_mail($email, 'Vaš PDF vodič', $message, $headers);
 
     if ($sent) {
         $order->update_meta_data('_mf_guide_email_sent', 1);
