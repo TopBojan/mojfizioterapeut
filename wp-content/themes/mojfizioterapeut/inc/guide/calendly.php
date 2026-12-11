@@ -134,6 +134,141 @@ function mf_calendly_cancel_booking($user_id, $event_uri)
     }
 }
 
+/**
+ * Calendly API (read-only token). The token lives outside the theme:
+ * define('CALENDLY_TOKEN', '...') in wp-config.php, or a CALENDLY_TOKEN env var.
+ */
+function mf_calendly_token()
+{
+    if (defined('CALENDLY_TOKEN') && CALENDLY_TOKEN) {
+        return (string) CALENDLY_TOKEN;
+    }
+
+    return (string) getenv('CALENDLY_TOKEN');
+}
+
+function mf_calendly_api_get($url, $token = '')
+{
+    $token = $token ? $token : mf_calendly_token();
+
+    if (!$token || strpos($url, 'https://api.calendly.com/') !== 0) {
+        return null;
+    }
+
+    $response = wp_remote_get($url, array(
+        'timeout' => 15,
+        'headers' => array('Authorization' => 'Bearer ' . $token),
+    ));
+
+    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
+        return null;
+    }
+
+    $data = json_decode(wp_remote_retrieve_body($response), true);
+
+    return is_array($data) ? $data : null;
+}
+
+/**
+ * Fetch one event from Calendly and store or drop it for the user.
+ * Returns true when Calendly answered, false when it could not be read.
+ */
+function mf_calendly_pull_event($user_id, $event_uri, $depth = 0)
+{
+    $event = mf_calendly_api_get($event_uri);
+
+    if (empty($event['resource'])) {
+        return false;
+    }
+
+    $event = $event['resource'];
+    $invitees = mf_calendly_api_get($event_uri . '/invitees');
+    $invitees = (array) ($invitees['collection'] ?? array());
+
+    if (($event['status'] ?? '') === 'canceled') {
+        mf_calendly_cancel_booking($user_id, $event_uri);
+
+        // A reschedule cancels the old event and creates a new one.
+        foreach ($invitees as $invitee) {
+            if ($depth < 3 && !empty($invitee['new_invitee'])) {
+                $new = mf_calendly_api_get($invitee['new_invitee']);
+                $new_uri = $new['resource']['event'] ?? '';
+
+                if ($new_uri) {
+                    mf_calendly_record_booking($user_id, $new_uri);
+                    mf_calendly_pull_event($user_id, $new_uri, $depth + 1);
+                }
+            }
+        }
+
+        return true;
+    }
+
+    if (strtotime($event['end_time'] ?? '') < time()) {
+        return true;
+    }
+
+    $chosen = array();
+
+    foreach ($invitees as $invitee) {
+        if (($invitee['status'] ?? '') !== 'canceled' && !$chosen) {
+            $chosen = $invitee;
+        }
+    }
+
+    mf_calendly_save_appointment($user_id, $event_uri, $event, $chosen);
+
+    return true;
+}
+
+/**
+ * Keep a member's appointments in step with Calendly: pick up new bookings,
+ * drop cancelled ones. Throttled so a page view is not an API call every time.
+ */
+function mf_calendly_sync_user($user_id = 0)
+{
+    $user_id = $user_id ? (int) $user_id : get_current_user_id();
+
+    if (!$user_id || !mf_calendly_token() || !mf_user_has_membership($user_id)) {
+        return;
+    }
+
+    $key = 'mf_calendly_sync_' . $user_id;
+
+    if (get_transient($key)) {
+        return;
+    }
+
+    set_transient($key, 1, 10 * MINUTE_IN_SECONDS);
+
+    $uris = get_user_meta($user_id, 'mf_calendly_event_uris', true);
+    $uris = is_array($uris) ? $uris : array();
+    $known = array_keys(mf_calendly_appointments($user_id));
+    $done = get_user_meta($user_id, 'mf_calendly_done_uris', true);
+    $done = is_array($done) ? $done : array();
+    $fails = get_user_meta($user_id, 'mf_calendly_fail_counts', true);
+    $fails = is_array($fails) ? $fails : array();
+
+    // Known upcoming ones (to catch cancellations) plus events never read yet.
+    foreach (array_unique(array_merge($known, array_diff($uris, $done))) as $uri) {
+        if (!empty($fails[$uri]) && $fails[$uri] >= 3) {
+            continue;
+        }
+
+        if (!mf_calendly_pull_event($user_id, $uri)) {
+            $fails[$uri] = ($fails[$uri] ?? 0) + 1;
+            continue;
+        }
+
+        if (!in_array($uri, $done, true)) {
+            $done[] = $uri;
+        }
+    }
+
+    update_user_meta($user_id, 'mf_calendly_done_uris', $done);
+    update_user_meta($user_id, 'mf_calendly_fail_counts', $fails);
+}
+
 function mf_calendly_register_webhook()
 {
     register_rest_route('mf/v1', '/calendly', array(
@@ -216,6 +351,10 @@ function mf_calendly_booked(WP_REST_Request $request)
 {
     $event_uri = (string) $request->get_param('event_uri');
     $credits = mf_calendly_record_booking(get_current_user_id(), $event_uri);
+
+    if (mf_calendly_token() && strpos(esc_url_raw($event_uri), 'https://api.calendly.com/') === 0) {
+        mf_calendly_pull_event(get_current_user_id(), esc_url_raw($event_uri));
+    }
 
     return new WP_REST_Response(array(
         'ok' => true,

@@ -1,4 +1,5 @@
 <?php
+mf_calendly_sync_user();
 $appointments = mf_calendly_appointments();
 
 if (!$appointments) {

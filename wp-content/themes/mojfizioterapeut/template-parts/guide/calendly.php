@@ -1,4 +1,5 @@
 <?php
+mf_calendly_sync_user();
 $url = function_exists('get_field') ? get_field('calendly_url', 'option') : '';
 $credits = mf_calendly_credits();
 $user = wp_get_current_user();

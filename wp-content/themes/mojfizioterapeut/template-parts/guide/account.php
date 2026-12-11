@@ -1,4 +1,5 @@
 <?php
+mf_calendly_sync_user();
 $can_guide = mf_user_can_access_guide();
 $can_book = mf_user_can_access_booking();
 $page_url = mf_guide_page_url();

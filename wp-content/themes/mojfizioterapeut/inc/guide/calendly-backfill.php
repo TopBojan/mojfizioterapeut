@@ -12,24 +12,6 @@ if (!defined('WP_CLI') || !WP_CLI) {
     return;
 }
 
-function mf_calendly_api_get($url, $token)
-{
-    if (strpos($url, 'https://api.calendly.com/') !== 0) {
-        return null;
-    }
-
-    $response = wp_remote_get($url, array(
-        'timeout' => 20,
-        'headers' => array('Authorization' => 'Bearer ' . $token),
-    ));
-
-    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200) {
-        return null;
-    }
-
-    return json_decode(wp_remote_retrieve_body($response), true);
-}
-
 WP_CLI::add_command('mf calendly-backfill', function ($args, $assoc_args) {
     $token = getenv('CALENDLY_TOKEN');
     $dry = !empty($assoc_args['dry-run']);
